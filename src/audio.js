@@ -13,6 +13,24 @@
 
 const BASE_TENSION = 0.15;
 
+// The music and the weather bed under it are one soundtrack, and one switch
+// quiets both: the rain was loud enough that turning the music off changed
+// nothing the ear could find, which read as the switch being broken.
+//
+// The levels are what the settings panel steps through, and the steps are wide
+// on purpose so the difference between them is obvious. The default is the
+// second one, and the whole bed sits well under the effects.
+const MUSIC_MAX = 0.16;
+const MUSIC_LEVELS = [0, 0.2, 0.42, 1];
+const MUSIC_LEVEL_NAMES = ['关', '小', '中', '大'];
+const DEFAULT_MUSIC_LEVEL = 2;
+
+// The weather bed's own weight, before the music switch scales it. The rain was
+// the loudest thing in the game by a wide margin; it is now a faint hiss at the
+// edge of hearing, and the snow is quieter still.
+const RAIN_LEVEL = 0.009;
+const SNOW_LEVEL = 0.0035;
+
 // Each district sounds like itself: a different root and a different ladder.
 const MOODS = {
   market: { root: 98, scale: [0, 3, 5, 7, 10] },
@@ -27,6 +45,7 @@ const MOODS = {
 let ctx = null;
 let master = null;
 let musicBus = null;
+let ambienceBus = null;
 let sfxBus = null;
 let noiseBuffer = null;
 
@@ -40,11 +59,11 @@ let nextBeatAt = 0;
 let beatIndex = 0;
 
 let muted = false;
-let musicOff = false;
+let musicLevelIndex = DEFAULT_MUSIC_LEVEL;
 let sfxOff = false;
 let ambience = null;
 let ambienceGain = null;
-let ambienceKind = null;
+let weatherWanted = 'clear';
 
 let tension = BASE_TENSION;
 let nightness = 0;
@@ -81,8 +100,14 @@ export function initAudio() {
   master.connect(ctx.destination);
 
   musicBus = ctx.createGain();
-  musicBus.gain.value = musicOff ? 0 : 0.2;
+  musicBus.gain.value = MUSIC_MAX * MUSIC_LEVELS[musicLevelIndex];
   musicBus.connect(master);
+
+  // Rain and wind run through their own bus so the music switch reaches them,
+  // without dragging the weather down to the music's own weight.
+  ambienceBus = ctx.createGain();
+  ambienceBus.gain.value = MUSIC_LEVELS[musicLevelIndex];
+  ambienceBus.connect(master);
 
   sfxBus = ctx.createGain();
   sfxBus.gain.value = sfxOff ? 0 : 0.9;
@@ -91,6 +116,10 @@ export function initAudio() {
   noiseBuffer = buildNoise();
 
   buildDrone();
+
+  // The sky may have been described before the desk was open — the first tap
+  // starts the audio, and the weather was already known by then.
+  applyWeatherSound();
 
   musicOn = true;
   beatIndex = 0;
@@ -116,17 +145,47 @@ export function audioMuted() {
   return muted;
 }
 
-/// The music bed on its own, from the settings panel.
-export function setMusicOff(value) {
-  musicOff = !!value;
+/// The music bed on its own, from the settings panel: off, quiet, normal, loud.
+/// The weather bed rides on the same switch.
+export function setMusicLevel(index) {
+  const next = Math.max(0, Math.min(MUSIC_LEVELS.length - 1, Math.round(index || 0)));
+  musicLevelIndex = next;
+
+  const level = MUSIC_LEVELS[next];
 
   if (ctx && musicBus) {
-    musicBus.gain.setTargetAtTime(musicOff ? 0 : 0.2, ctx.currentTime, 0.1);
+    musicBus.gain.setTargetAtTime(MUSIC_MAX * level, ctx.currentTime, 0.1);
   }
+  if (ctx && ambienceBus) {
+    ambienceBus.gain.setTargetAtTime(level, ctx.currentTime, 0.2);
+  }
+
+  // The weather bed answers the same switch: 关 stops it outright, and turning
+  // the music back up brings the rain back with it.
+  applyWeatherSound();
+}
+
+/// Steps the switch on one: 关 → 小 → 中 → 大 → 关. Returns the new index.
+export function cycleMusicLevel() {
+  setMusicLevel((musicLevelIndex + 1) % MUSIC_LEVELS.length);
+  return musicLevelIndex;
+}
+
+export function musicLevel() {
+  return musicLevelIndex;
+}
+
+/// The word the settings panel puts on the row: 关 / 小 / 中 / 大.
+export function musicLevelName() {
+  return MUSIC_LEVEL_NAMES[musicLevelIndex];
+}
+
+export function setMusicOff(value) {
+  setMusicLevel(value ? 0 : DEFAULT_MUSIC_LEVEL);
 }
 
 export function musicIsOff() {
-  return musicOff;
+  return musicLevelIndex === 0;
 }
 
 /// And the effects on their own.
@@ -142,12 +201,72 @@ export function sfxIsOff() {
   return sfxOff;
 }
 
-/// A bed of rain or wind under the street, or nothing at all.
-export function setWeatherSound(kind) {
-  if (!ctx || !noiseBuffer) return;
-  if (kind === ambienceKind) return;
+/// Everything back to how a new player finds it: the master unmuted, the music
+/// at its default step, the effects on. The tester panel has a switch that
+/// silences the whole desk, and without this there was no way back from it
+/// except starting a new run.
+export function resetAudioSettings() {
+  muted = false;
+  sfxOff = false;
 
-  ambienceKind = kind;
+  if (ctx && master) master.gain.setTargetAtTime(0.85, ctx.currentTime, 0.1);
+  if (ctx && sfxBus) sfxBus.gain.setTargetAtTime(0.9, ctx.currentTime, 0.1);
+
+  setMusicLevel(DEFAULT_MUSIC_LEVEL);
+}
+
+/// A bed of rain or snow under the street, or nothing at all.
+///
+/// The city says what the weather is; whether anything is heard is decided here,
+/// from that and from the music switch. When either says "nothing", the noise
+/// source is actually stopped and thrown away rather than faded down to a tiny
+/// gain — a gain that only approaches zero still leaves a hiss, and a hiss that
+/// never quite goes away reads as a switch that does not work.
+export function setWeatherSound(kind) {
+  const next = kind === 'rain' || kind === 'snow' ? kind : 'clear';
+  if (next === weatherWanted) return;
+
+  weatherWanted = next;
+  applyWeatherSound();
+}
+
+/// How loud the weather bed should be right now: nothing at all unless it is
+/// raining or snowing and the music switch is above 关.
+function weatherTarget() {
+  if (musicLevelIndex <= 0) return 0;
+  if (weatherWanted === 'rain') return RAIN_LEVEL;
+  if (weatherWanted === 'snow') return SNOW_LEVEL;
+  return 0;
+}
+
+/// Stops the bed for good. The source of a loop cannot be restarted once it has
+/// been stopped, so it is dropped and a new one is made when the sky turns again.
+function stopWeatherSound() {
+  if (!ambience) return;
+
+  const node = ambience;
+  const gain = ambienceGain;
+
+  ambience = null;
+  ambienceGain = null;
+
+  try {
+    if (ctx && gain) gain.gain.setTargetAtTime(0, ctx.currentTime, 0.04);
+    node.stop(ctx ? ctx.currentTime + 0.2 : 0);
+  } catch (err) {
+    // Already stopped, or the context went away with the page.
+  }
+}
+
+function applyWeatherSound() {
+  if (!ctx || !noiseBuffer) return;
+
+  const target = weatherTarget();
+
+  if (target <= 0) {
+    stopWeatherSound();
+    return;
+  }
 
   if (!ambience) {
     ambience = ctx.createBufferSource();
@@ -156,21 +275,19 @@ export function setWeatherSound(kind) {
 
     const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.value = 1500;
-    filter.Q.value = 0.6;
+    filter.frequency.value = 1400;
+    filter.Q.value = 0.5;
 
     ambienceGain = ctx.createGain();
     ambienceGain.gain.value = 0.0001;
 
     ambience.connect(filter);
     filter.connect(ambienceGain);
-    ambienceGain.connect(master);
+    ambienceGain.connect(ambienceBus || master);
     ambience.start();
   }
 
-  const target = kind === 'rain' ? 0.05 : kind === 'snow' ? 0.025 : 0.0001;
-
-  ambienceGain.gain.setTargetAtTime(target, ctx.currentTime, 0.8);
+  ambienceGain.gain.setTargetAtTime(target, ctx.currentTime, 0.3);
 }
 
 /// Two seconds of white noise, reused by every effect that needs a scrape, a

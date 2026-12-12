@@ -107,9 +107,9 @@ const BRAZIER_REGEN = 1.6;
 
 // Rain with nothing over his head soaks the beggar through: an umbrella or a
 // shop awning is the difference between a bad day and a lost one.
-const RAIN_DRAIN = 0.3;
+const RAIN_DRAIN = 0.1;
 
-const HUNGER_DRAIN = 0.22; // hunger points per second
+const HUNGER_DRAIN = 0.1; // hunger points per second
 const BEG_RADIUS = 100;
 const TRADE_RADIUS = 80;
 
@@ -130,15 +130,15 @@ const STEAL_ITEM_FAIL_WANTED = 6;
 const SNEAK_MAG = 0.55;
 const SNEAK_SPEED = 58;
 
-// Energy: spent by running and by being caught, regained by food and by resting
-// on the cardboard. The numbers are deliberately forgiving — a full bar is a
-// long walk across the city, not a sprint down one street — because running out
-// of it is a punishment for standing about all night, not for playing.
+// Energy: spent by walking, by the cold and by being caught; regained by food and
+// by resting on the cardboard. The numbers are deliberately gentle — a full bar
+// is a long afternoon across the whole city, not a walk down one street — because
+// running out of it is a punishment for standing about all night, not for playing.
 const ENERGY_MAX = 100;
-const RUN_DRAIN = 0.5;
-const SIT_RECOVER = 4.5;
-const STEAL_FAIL_ENERGY = 9;
-const CAUGHT_ENERGY = 11;
+const RUN_DRAIN = 0.11;
+const SIT_RECOVER = 5;
+const STEAL_FAIL_ENERGY = 5;
+const CAUGHT_ENERGY = 6;
 
 // The police on the beat: they walk their lane and see in a fan ahead of them.
 const COP_SIGHT = 155;
@@ -6858,7 +6858,7 @@ export class StreetScene extends Phaser.Scene {
     if (covered) coldExtra *= snowing ? 0.5 : 0;
     if (umbrella) coldExtra = 0;
 
-    let coldDrain = (segment === 3 ? 0.75 : segment === 2 ? 0.22 : 0) + coldExtra;
+    let coldDrain = (segment === 3 ? 0.15 : segment === 2 ? 0.04 : 0) + coldExtra;
 
     // A fire takes the shiver out of the bones for a while.
     if (this.time.now < (this.warmUntil || 0)) coldDrain *= 0.4;
@@ -6894,7 +6894,7 @@ export class StreetScene extends Phaser.Scene {
 
       const heat = this.cityFx ? this.cityFx.heat : 0;
       if (!this.sneaking) {
-        run.energy = Math.max(0, run.energy - (RUN_DRAIN + heat * 0.2) * dt);
+        run.energy = Math.max(0, run.energy - (RUN_DRAIN + heat * 0.08) * dt);
       }
 
       // A heel on the pavement, once a stride.

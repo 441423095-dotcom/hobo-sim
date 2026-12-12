@@ -5,8 +5,16 @@
 
 import { registerIcons } from '../icons.js';
 import { haptic, setHapticsEnabled, hapticsEnabled } from '../feedback.js';
-import { playSfx, setAudioMuted, audioMuted } from '../audio.js';
-import { setMusicOff, musicIsOff, setSfxOff, sfxIsOff } from '../audio.js';
+import {
+  audioMuted,
+  cycleMusicLevel,
+  musicLevelName,
+  playSfx,
+  resetAudioSettings,
+  setAudioMuted,
+  setSfxOff,
+  sfxIsOff
+} from '../audio.js';
 import { layoutFor } from '../layout.js';
 import { FOODS } from '../food.js';
 import { JUNK_ITEMS, JUNK_ORDER, TOOLS, junkPrice } from '../trade.js';
@@ -37,6 +45,12 @@ const DEPTH = {
 
 const ROW_WIDTH = 300;
 const ROW_HEIGHT = 66;
+
+// The settings rows are built at this size and scaled to the panel, the way the
+// shop rows are: a rectangle's tap area is fixed when it is made interactive, so
+// it has to be made at a real size rather than scaled up from one pixel.
+const MENU_ROW_W = 320;
+const MENU_ROW_H = 46;
 
 // What one ride on the bus costs, paid at the stop.
 const BUS_FARE = 2;
@@ -1779,7 +1793,7 @@ export class HudScene extends Phaser.Scene {
       .setOrigin(0, 0);
 
     this.menuSub = this.add
-      .text(0, 0, '声音和手感，随时可以关掉', {
+      .text(0, 0, '音乐音量、音效和震动，都在这儿调', {
         fontFamily: FONT,
         fontSize: '12px',
         color: UI.creamDim
@@ -1806,12 +1820,13 @@ export class HudScene extends Phaser.Scene {
       { id: 'music', label: '音乐' },
       { id: 'sfx', label: '音效' },
       { id: 'haptics', label: '震动' },
+      { id: 'reset', label: '恢复默认' },
       { id: 'tester', label: '测试面板' }
     ];
 
     this.menuRows = rows.map((row) => {
       const bg = this.add
-        .rectangle(0, 0, 1, 1, UI.panelRow, 1)
+        .rectangle(0, 0, MENU_ROW_W, MENU_ROW_H, UI.panelRow, 1)
         .setOrigin(0, 0.5)
         .setInteractive();
       const label = this.add
@@ -1821,10 +1836,22 @@ export class HudScene extends Phaser.Scene {
         .text(0, 0, '', { fontFamily: FONT, fontSize: '15px', color: UI.gold })
         .setOrigin(1, 0.5);
 
-      bg.on('pointerdown', () => this.pressMenuRow(row.id));
+      const entry = { ...row, bg, label, state };
+
+      // Anywhere on the row answers the thumb: the plate, the word on the left
+      // or the state on the right. A row that only answers one of them is a row
+      // the player swears is broken.
+      const tap = () => {
+        if (this.time.now < this.uiSettleAt) return;
+        this.pressMenuRow(entry);
+      };
+
+      bg.on('pointerdown', tap);
+      label.setInteractive({ useHandCursor: false }).on('pointerdown', tap);
+      state.setInteractive({ useHandCursor: false }).on('pointerdown', tap);
 
       this.menuLayer.add([bg, label, state]);
-      return { ...row, bg, label, state };
+      return entry;
     });
   }
 
@@ -1855,7 +1882,10 @@ export class HudScene extends Phaser.Scene {
     this.menuRows.forEach((row, i) => {
       const ry = py + 92 + rowH / 2 + i * (rowH + 6);
 
-      row.bg.setScale(rowW, rowH).setPosition(px + 14, ry);
+      row.bg
+        .setScale(rowW / MENU_ROW_W, rowH / MENU_ROW_H)
+        .setPosition(px + 14, ry)
+        .setFillStyle(UI.panelRow, 1);
       row.label.setPosition(px + 30, ry);
       row.state.setPosition(px + 14 + rowW - 16, ry);
     });
@@ -1870,9 +1900,19 @@ export class HudScene extends Phaser.Scene {
         continue;
       }
 
+      if (row.id === 'reset') {
+        row.state.setText('一键').setColor(UI.creamDim);
+        continue;
+      }
+
+      if (row.id === 'music') {
+        const name = musicLevelName();
+        row.state.setText(name).setColor(name === '关' ? '#8a8070' : '#a8d98a');
+        continue;
+      }
+
       let on = true;
-      if (row.id === 'music') on = !musicIsOff();
-      else if (row.id === 'sfx') on = !sfxIsOff();
+      if (row.id === 'sfx') on = !sfxIsOff();
       else if (row.id === 'haptics') on = hapticsEnabled();
 
       row.state.setText(on ? '开' : '关').setColor(on ? '#a8d98a' : '#8a8070');
@@ -1898,13 +1938,36 @@ export class HudScene extends Phaser.Scene {
     haptic('ui');
   }
 
-  pressMenuRow(id) {
+  pressMenuRow(row) {
+    const id = row.id;
+
+    // A press has to be visible, or a switch that quietly changes a number the
+    // player cannot see reads as a switch that does nothing.
+    row.bg.setFillStyle(0x4a3a24, 1);
+    this.time.delayedCall(140, () => {
+      if (row.bg.active) row.bg.setFillStyle(UI.panelRow, 1);
+    });
+
     haptic('ui');
 
-    if (id === 'music') setMusicOff(!musicIsOff());
-    else if (id === 'sfx') setSfxOff(!sfxIsOff());
-    else if (id === 'haptics') setHapticsEnabled(!hapticsEnabled());
-    else if (id === 'tester') {
+    if (id === 'music') {
+      cycleMusicLevel();
+      playSfx('page');
+    } else if (id === 'sfx') {
+      setSfxOff(!sfxIsOff());
+      playSfx('page');
+    } else if (id === 'haptics') {
+      setHapticsEnabled(!hapticsEnabled());
+      // Turning it back on buzzes once, so the switch proves itself.
+      if (hapticsEnabled()) haptic('impact');
+    } else if (id === 'reset') {
+      // The way back from a silent game: the tester panel's master mute, the
+      // music switch and the effects switch all go back to how they started.
+      resetAudioSettings();
+      setHapticsEnabled(true);
+      playSfx('page');
+      haptic('impact');
+    } else if (id === 'tester') {
       this.uiSettleAt = 0;
       this.closeSettings();
       this.openTester();
@@ -2060,7 +2123,7 @@ export class HudScene extends Phaser.Scene {
 
     for (const row of this.testerRows) {
       if (row.id === 'sound') {
-        row.text.setText(`音效：${audioMuted() ? '关' : '开'}`);
+        row.text.setText(`全部静音：${audioMuted() ? '开' : '关'}`);
       } else if (row.id === 'haptics') {
         row.text.setText(`震动：${hapticsEnabled() ? '开' : '关'}`);
       }
