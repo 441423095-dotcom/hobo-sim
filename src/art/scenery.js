@@ -594,7 +594,7 @@ function drawFacade(ctx, w, h, seed, isRight, district) {
     while (y + gap > h + 30 && gap > GAP_CELL) gap -= GAP_CELL;
 
     if (y + gap <= h + 30) {
-      drawGap(ctx, w, y, gap, isRight, r);
+      drawGap(ctx, w, y, gap, isRight, r, district);
       y += gap;
     } else {
       y += 3;
@@ -610,7 +610,7 @@ function drawFacade(ctx, w, h, seed, isRight, district) {
 
 /// The opening between two buildings: the ground it opens onto, whatever stands
 /// in it, and the shadow the taller block above throws down into it.
-function drawGap(ctx, w, y, gap, isRight, r) {
+function drawGap(ctx, w, y, gap, isRight, r, district) {
   const roll = r();
 
   ctx.fillStyle = '#15130f';
@@ -636,6 +636,21 @@ function drawGap(ctx, w, y, gap, isRight, r) {
   side.addColorStop(1, isRight ? 'rgba(3,3,3,0.06)' : 'rgba(3,3,3,0.5)');
   ctx.fillStyle = side;
   ctx.fillRect(0, y, w, gap);
+
+  // A string of lanterns still up from the market nights, or just the cable the
+  // pigeons have claimed, hung across the opening.
+  if ((district === 'market' || district === 'nightlot') && r() < 0.5) {
+    drawGapLanterns(ctx, w, y, gap, r);
+    if (r() < 0.55) drawGapBirds(ctx, w, y, gap, r);
+  } else if (r() < 0.4) {
+    ctx.strokeStyle = 'rgba(18,15,12,0.8)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, y + gap * 0.26);
+    ctx.quadraticCurveTo(w / 2, y + gap * 0.26 + 5, w, y + gap * 0.26);
+    ctx.stroke();
+    drawGapBirds(ctx, w, y, gap, r);
+  }
 }
 
 /// An alley going back off the street: cracked concrete, a drain, a puddle, a
@@ -794,6 +809,10 @@ function drawBuilding(ctx, w, y, height, isRight, look, r, district) {
 
   drawWallPattern(ctx, wallX, y, wallW, height, look, r);
 
+  // Painted onto the brick decades ago and half worn away since, under every-
+  // thing else that has gone up on the wall since.
+  if (height > 140 && r() < 0.36) drawGhostSign(ctx, wallX, wallW, y, height, r);
+
   // The roof on top of the block.
   ctx.fillStyle = look.roof;
   ctx.fillRect(wallX, y, wallW, 8);
@@ -857,7 +876,13 @@ function drawBuilding(ctx, w, y, height, isRight, look, r, district) {
     ctx.fillRect(ax, ay + 30, aw, 3);
   }
 
-  if (district === 'slum' || district === 'alley') {
+  // The street's own noise: lit box signs, banners and the little printed
+  // squares pasted over everything.
+  if (r() < 0.55) drawBoxSign(ctx, wallX, wallW, y, height, isRight, r, district);
+  if (r() < 0.26) drawBanner(ctx, wallX, wallW, y, height, isRight, r);
+  if (r() < 0.5) drawStickerAds(ctx, wallX, wallW, y, height, isRight, r);
+
+  if (district === 'slum' || district === 'alley' || district === 'nightlot' || district === 'camp') {
     if (r() < 0.5) drawGraffiti(ctx, wallX, wallW, y, height, r, isRight);
     if (r() < 0.4) {
       // Somebody's washing strung across the street side of the wall.
@@ -879,7 +904,7 @@ function drawBuilding(ctx, w, y, height, isRight, look, r, district) {
     }
   }
 
-  if (district === 'park') {
+  if (district === 'park' || ((district === 'market' || district === 'alley') && r() < 0.3)) {
     // Ivy climbing the pavement side, and a window box or two above it.
     const vx = isRight ? wallX + 2 : wallX + wallW - 14;
 
@@ -1054,7 +1079,7 @@ function drawWallPattern(ctx, x, y, w, h, look, r) {
 }
 
 function drawWindow(ctx, x, y, w, h, look, r, district) {
-  const lit = r() > (district === 'slum' || district === 'alley' ? 0.72 : 0.55);
+  const lit = r() > (district === 'slum' || district === 'alley' || district === 'nightlot' || district === 'camp' ? 0.72 : 0.55);
 
   ctx.fillStyle = 'rgba(12,10,8,0.9)';
   ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
@@ -1087,7 +1112,7 @@ function drawWindow(ctx, x, y, w, h, look, r, district) {
   ctx.fillStyle = 'rgba(12,10,8,0.85)';
   ctx.fillRect(x + w / 2 - 1, y, 2, h);
 
-  if ((district === 'slum' || district === 'alley') && r() > 0.55) {
+  if ((district === 'slum' || district === 'alley' || district === 'nightlot') && r() > 0.55) {
     // Boards across a window nobody has paid to fix.
     ctx.fillStyle = '#3a2c20';
     ctx.fillRect(x - 3, y + 7, w + 6, 6);
@@ -1104,6 +1129,11 @@ function drawWindow(ctx, x, y, w, h, look, r, district) {
       ctx.fillRect(x + 2 + i * 7, y + h - 1, 4, 4);
     }
   }
+
+  // Rain has run off the sill and left its streaks down the wall below.
+  ctx.fillStyle = 'rgba(16,13,10,0.2)';
+  ctx.fillRect(x + 2, y + h + 2, Math.max(6, w * 0.28), 9);
+  ctx.fillRect(x + w * 0.62, y + h + 2, Math.max(4, w * 0.2), 12);
 }
 
 function drawFireEscape(ctx, wallX, wallW, y, height, isRight) {
@@ -1205,6 +1235,195 @@ function drawGraffiti(ctx, wallX, wallW, y, height, r, isRight) {
   ctx.quadraticCurveTo(gx + 10, gy - 12, gx + 22, gy + 4);
   ctx.quadraticCurveTo(gx + 32, gy + 14, gx + 44, gy - 2);
   ctx.stroke();
+}
+
+// The vertical box signs every shop along a Chinese street hangs out: a board
+// with a character or two lit up inside it, and the halo the tube throws on the
+// brick around it. What it says changes with the street it hangs in.
+const SIGN_GLYPHS = {
+  market: ['面', '茶', '烟', '宿', '澡', '药'],
+  square: ['邮', '报', '书', '药'],
+  commerce: ['网', '咖', '酒', '会'],
+  nightlot: ['烤', '串', '啤', '汤'],
+  depot: ['修', '配']
+};
+
+function drawBoxSign(ctx, wallX, wallW, y, height, isRight, r, district) {
+  const glyphs = SIGN_GLYPHS[district];
+  if (!glyphs) return;
+
+  const sx = isRight ? wallX + 2 : wallX + wallW - 16;
+  const sy = y + 24 + Math.floor(r() * Math.max(8, height - 104));
+  const sh = 34 + Math.floor(r() * 30);
+
+  // Mounting bracket back to the wall.
+  ctx.fillStyle = '#221f1a';
+  ctx.fillRect(isRight ? sx + 14 : sx - 3, sy + 2, 3, sh - 4);
+
+  // The board, dark, with its lit face towards the street.
+  ctx.fillStyle = '#14110d';
+  ctx.fillRect(sx, sy, 14, sh);
+  ctx.fillStyle = 'rgba(255,238,206,0.07)';
+  ctx.fillRect(sx + 1, sy + 1, 12, sh - 2);
+
+  const neon = district === 'commerce';
+  const litCol = neon ? (r() > 0.5 ? '#78dce8' : '#f08cc8') : '#f7d9a0';
+  const haloCol = neon
+    ? (litCol === '#78dce8' ? 'rgba(120,220,240,0.24)' : 'rgba(240,140,200,0.24)')
+    : 'rgba(250,206,140,0.22)';
+
+  const glow = ctx.createRadialGradient(sx + 7, sy + sh / 2, 3, sx + 7, sy + sh / 2, 34);
+  glow.addColorStop(0, haloCol);
+  glow.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(sx - 26, sy - 30, 66, sh + 60);
+
+  ctx.fillStyle = litCol;
+  ctx.font = 'bold 13px "PingFang SC", "Hiragino Sans GB", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  if (sh > 54 && r() > 0.5) {
+    ctx.fillText(glyphs[Math.floor(r() * glyphs.length)], sx + 7, sy + sh * 0.28);
+    ctx.fillText(glyphs[Math.floor(r() * glyphs.length)], sx + 7, sy + sh * 0.72);
+  } else {
+    ctx.fillText(glyphs[Math.floor(r() * glyphs.length)], sx + 7, sy + sh / 2);
+  }
+}
+
+// A character painted straight onto the brick decades ago, advertising
+// something nobody remembers, half worn away by the weather since.
+const GHOST_GLYPHS = ['米', '面', '酒', '茶', '布', '车', '宿', '烟', '粮', '酱'];
+
+function drawGhostSign(ctx, wallX, wallW, y, height, r) {
+  const size = 42 + Math.floor(r() * 26);
+  const gx = wallX + 10 + size / 2 + Math.floor(r() * Math.max(4, wallW - size - 20));
+  const gy = y + size + 16 + Math.floor(r() * Math.max(6, height - size - 60));
+
+  ctx.save();
+  ctx.globalAlpha = 0.13 + r() * 0.1;
+  ctx.fillStyle = r() > 0.5 ? '#e2d2a8' : '#b8744e';
+  ctx.font = `bold ${size}px "PingFang SC", "Hiragino Sans GB", system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(GHOST_GLYPHS[Math.floor(r() * GHOST_GLYPHS.length)], gx, gy);
+  ctx.restore();
+
+  // The weather has taken bites out of it.
+  for (let i = 0; i < 4; i++) {
+    ctx.fillStyle = 'rgba(8,7,5,0.26)';
+    ctx.fillRect(
+      gx - size / 2 + Math.floor(r() * size),
+      gy - size / 2 + Math.floor(r() * size),
+      5 + Math.floor(r() * 8),
+      3
+    );
+  }
+}
+
+// A red banner strung tight across a frontage, its white lettering already
+// gone to dashes after a few winters in the sun.
+function drawBanner(ctx, wallX, wallW, y, height, isRight, r) {
+  const bw = 46 + Math.floor(r() * 44);
+  const bx = isRight ? wallX + 4 : wallX + wallW - bw - 4;
+  const by = y + 30 + Math.floor(r() * Math.max(10, height - 84));
+
+  ctx.fillStyle = '#9e3226';
+  ctx.fillRect(bx, by, bw, 11);
+  ctx.fillStyle = '#b8442f';
+  ctx.fillRect(bx, by, bw, 3);
+  ctx.fillStyle = 'rgba(64,18,14,0.4)';
+  ctx.fillRect(bx, by + 9, bw, 2);
+
+  // The lettering, sun-bleached to dashes.
+  ctx.fillStyle = 'rgba(244,238,220,0.75)';
+  for (let tx = bx + 4; tx < bx + bw - 8; tx += 6 + Math.floor(r() * 3)) {
+    ctx.fillRect(tx, by + 3, 3, 5);
+  }
+
+  // The folds at the two ends, where it is tied off.
+  ctx.fillStyle = 'rgba(60,16,12,0.55)';
+  ctx.fillRect(bx, by, 2, 11);
+  ctx.fillRect(bx + bw - 2, by, 2, 11);
+}
+
+// The little printed squares pasted over every wall and drainpipe, half torn
+// off again by whoever came before.
+function drawStickerAds(ctx, wallX, wallW, y, height, isRight, r) {
+  const n = 2 + Math.floor(r() * 4);
+  const cx = isRight ? wallX + 2 : wallX + wallW - 22;
+  const cy = y + height - 62 + Math.floor(r() * 40);
+
+  for (let i = 0; i < n; i++) {
+    const px = cx + Math.floor(r() * 16);
+    const py = cy + Math.floor(r() * 26);
+
+    ctx.fillStyle = r() > 0.3 ? 'rgba(232,226,208,0.5)' : 'rgba(204,128,96,0.45)';
+    ctx.fillRect(px, py, 15, 10);
+    ctx.fillStyle = 'rgba(42,38,30,0.4)';
+    ctx.fillRect(px + 2, py + 3, 11, 1);
+    ctx.fillRect(px + 2, py + 6, 7, 1);
+
+    // Half of it torn away.
+    if (r() > 0.6) {
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.fillRect(px, py, 7, 10);
+    }
+  }
+}
+
+// A string of red lanterns hung across an opening for the market nights and
+// never taken down, with the light they still throw.
+function drawGapLanterns(ctx, w, y, gap, r) {
+  const cy = y + gap * 0.26;
+
+  ctx.strokeStyle = 'rgba(18,15,12,0.85)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, cy - 3);
+  ctx.quadraticCurveTo(w / 2, cy + 3, w, cy - 3);
+  ctx.stroke();
+
+  for (let i = 0; i < 3; i++) {
+    const lx = w * (0.2 + 0.3 * i) + 6;
+    const ly = cy + 1 + (i % 2) * 2;
+
+    const glow = ctx.createRadialGradient(lx, ly, 2, lx, ly, 16);
+    glow.addColorStop(0, 'rgba(240,120,80,0.26)');
+    glow.addColorStop(1, 'rgba(240,120,80,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(lx, ly, 16, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#c23a28';
+    ctx.beginPath();
+    ctx.ellipse(lx, ly, 5, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#e0b040';
+    ctx.fillRect(lx - 2, ly - 9, 4, 3);
+    ctx.fillRect(lx - 2, ly + 6, 4, 3);
+    ctx.fillStyle = 'rgba(255,180,140,0.5)';
+    ctx.fillRect(lx - 1, ly - 4, 2, 8);
+  }
+}
+
+// The pigeons that own every cable on the street.
+function drawGapBirds(ctx, w, y, gap, r) {
+  const count = 1 + Math.floor(r() * 3);
+
+  for (let i = 0; i < count; i++) {
+    const bx = w * (0.18 + r() * 0.6);
+    const by = y + gap * 0.26 + 1 + (i % 2) * 2;
+
+    ctx.fillStyle = 'rgba(12,10,8,0.85)';
+    ctx.beginPath();
+    ctx.ellipse(bx, by, 3, 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(bx + 3, by - 2, 1.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(bx - 6, by - 1, 3, 1.5);
+  }
 }
 
 function drawShopfront(ctx, w, h) {
@@ -3196,6 +3415,21 @@ function drawGroundFloor(ctx, wallX, wallW, y, height, isRight, r) {
     glow.addColorStop(1, 'rgba(250,206,140,0)');
     ctx.fillStyle = glow;
     ctx.fillRect(lx - 22, doorTop - 26, 44, 44);
+  }
+
+  // A potted plant by the door of whoever still cares about the doorstep.
+  if (r() < 0.4) {
+    const potX = isRight ? doorX + doorW + 5 : doorX - 14;
+
+    ctx.fillStyle = '#5c4a38';
+    ctx.fillRect(potX, baseY - 13, 10, 9);
+    ctx.fillStyle = '#6d5a44';
+    ctx.fillRect(potX, baseY - 13, 10, 2);
+    ctx.fillStyle = '#3f6a3a';
+    ctx.fillRect(potX + 2, baseY - 20, 6, 7);
+    ctx.fillStyle = '#4f7d42';
+    ctx.fillRect(potX + 1, baseY - 18, 3, 5);
+    ctx.fillRect(potX + 6, baseY - 17, 3, 4);
   }
 }
 
