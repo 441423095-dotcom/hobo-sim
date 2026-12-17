@@ -4,10 +4,14 @@
 // the old man by the tent, the pawnbroker, the shopkeeper, the stall boss and the
 // man in the hat — each decide at some point that you are worth backing, and the
 // old man calls the election once enough of them are on your side. The other is
-// money: ten thousand times a coin in the bowl, and nobody argues.
-
+// money: a sum nobody argues with, saved out of a bowl and a bin.
+//
+// The money goal is set against what a good day actually pays — a hundred or so
+// out of digging, begging and the stall — so this is the long road, a couple of
+// weeks of it, and not an arithmetic impossibility. It used to read ten万, which
+// no honest run could ever reach.
 export const KING = {
-  moneyGoal: 100000,
+  moneyGoal: 2000,
   favorGoal: 50,
   supportersNeeded: 4
 };

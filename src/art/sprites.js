@@ -59,198 +59,345 @@ import {
   PAL_WORKER
 } from './palette.js';
 
+// Every figure on the street is drawn on the same 20 by 28 grid and painted at
+// 2x, so one sprite is 40 by 56 world pixels: a head you can read at arm's
+// length, eyes you can actually see, a coat with a lit side, hands, a belt and
+// boots. The palette supplies the colours, so the same body becomes a banker,
+// a sweeper or a beggar without redrawing anything.
+//
+// The letters are the ones palette.js documents: k outline, h/H hair, s/S skin,
+// e eye, m mouth, a accent, c/C/d coat, p/P trousers, b boots, w light cloth.
+
+const EMPTY = '....................';
+
+// Standing, from the front. Feet on the last row.
 const PLAYER_IDLE = [
-  '................',
-  '.....kkkkkk.....',
-  '....khhhhhhk....',
-  '...khhhhhhhhk...',
-  '...kHHHHHHHHk...',
-  '...kkkkkkkkkk...',
-  '....kssssssk....',
-  '....kssksksk....',
-  '....ksbbbbsk....',
-  '..kkcccccckk....',
-  '..kccccccccck...',
-  '..kccccccccck...',
-  '..kccdccccdck...',
-  '..kccdccccdck...',
-  '..kscdcccccks...',
-  '..kccccccccck...',
-  '..kccccccccck...',
-  '..kdddddddddk...',
-  '...kccccccck....',
-  '...kccccccck....',
-  '...kppkkpppk....',
-  '...kppkkpppk....',
-  '...kbbkkbbbk....',
-  '...kkkkkkkkk....'
+  '.......kkkkkk.......',
+  '......khhhhhhk......',
+  '.....khhhhhhhhk.....',
+  '.....khhhhhhhhk.....',
+  '.....khsssssshk.....',
+  '.....khessssehk.....',
+  '.....kheesseehk.....',
+  '.....khsssssshk.....',
+  '.....khssmmsshk.....',
+  '......kssssssk......',
+  '........kssk........',
+  '....kddCCCCCCddk....',
+  '....kdcCCaaCCcdk....',
+  '....kdcCCaaCCcdk....',
+  '....kdcCCCCCCcdk....',
+  '....kdcCCddCCcdk....',
+  '....kdcCCCCCCcdk....',
+  '....ksdCCCCCCdsk....',
+  '....ksbbbbbbbbsk....',
+  '....kddppppppddk....',
+  '.....kpppkkpppk.....',
+  '.....kpppkkpppk.....',
+  '.....kpppkkpppk.....',
+  '.....kpppkkpppk.....',
+  '.....kpppkkpppk.....',
+  '.....kpppkkpppk.....',
+  '.....kbbbkkbbbk.....',
+  '.....kkkkkkkkkk.....'
 ];
 
-// Sitting on the cardboard, bowl in front. Padded at the top so the figure
-// still stands on the same line as the walking sprite.
+// Sitting on the cardboard with the bowl in front: the same figure folded up,
+// padded at the top so his feet still stand on the line a walker's do.
 const PLAYER_SIT = [
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '.....kkkkkk.....',
-  '....khhhhhhk....',
-  '...khhhhhhhhk...',
-  '...kHHHHHHHHk...',
-  '...kkkkkkkkkk...',
-  '....kssssssk....',
-  '....kssksksk....',
-  '....ksbbbbsk....',
-  '..kkcccccckk....',
-  '..kccccccccck...',
-  '..kccccccccck...',
-  '..kscdcccccks...',
-  '..kdddddddddk...',
-  '..kpppkkkpppk...',
-  '..kpppkkkpppk...',
-  '..kbbbbbbbbbk...',
-  '..kkkkkkkkkkk...',
-  '................'
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  '.......kkkkkk.......',
+  '......khhhhhhk......',
+  '.....khhhhhhhhk.....',
+  '.....khhhhhhhhk.....',
+  '.....khsssssshk.....',
+  '.....khessssehk.....',
+  '.....kheesseehk.....',
+  '.....khsssssshk.....',
+  '.....khssmmsshk.....',
+  '......kssssssk......',
+  '.....kdCCCCCCdk.....',
+  '.....kcCCaaCCck.....',
+  '.....kcCCCCCCck.....',
+  '.....kcccCCccck.....',
+  '.....kppkkkkppk.....',
+  '.....kppkkkkppk.....',
+  '.....kppppppppk.....',
+  '.....kbbbbbbbbk.....',
+  '.....kkkkkkkkkk.....',
+  EMPTY
 ];
 
+// Flat out on the pavement: head to the left, boots to the right. Padded at the
+// top like the others, so all three of his poses are the same height and he
+// does not jump when he goes down.
 const PLAYER_DOWN = [
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '.....kkkkk......',
-  '....khhhhhk.....',
-  '....kssssk......',
-  '..kkcccccckk....',
-  '.kcccccccccccck.',
-  '.kddddddddddddk.',
-  '..kppppppkpppk..',
-  '..kbbbbbbkbbbk..',
-  '...kkkkkkkkkk...',
-  '................'
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  '...kkkkkk...........',
+  '..khhhhhhk..........',
+  '..khsssshk..kkkkkkkk',
+  '..kheesekkkddCCCCCCk',
+  '..kdddddddCCCCCCCCCk',
+  '...kbbbbbbbbbbbbbbk.',
+  '....kkkkkkkkkkkkkk..',
+  EMPTY,
+  EMPTY,
+  EMPTY
 ];
 
+// A passer-by: same body, with a bag strap running across the chest so the
+// crowd never reads as a row of copies.
 const PED = [
-  '................',
-  '.....kkkkkk.....',
-  '....khhhhhhk....',
-  '....khhhhhhk....',
-  '....kssssssk....',
-  '....kssksksk....',
-  '....kSssssSk....',
-  '....kSssssSk....',
-  '.....ksssk......',
-  '...kkcccckk.....',
-  '..kccccccccck...',
-  '..kccccccccck...',
-  '..kscccccccck...',
-  '..kscccccccks...',
-  '..kccccccccck...',
-  '...kccccccck....',
-  '...kccccccck....',
-  '...kdddddddk....',
-  '....kpppppk.....',
-  '....kppppppk....',
-  '....kppppk......',
-  '....kppkppk.....',
-  '....kBBkBBk.....',
-  '....kkkkkkk.....'
+  '.......kkkkkk.......',
+  '......khhhhhhk......',
+  '.....khhhhhhhhk.....',
+  '.....khhhhhhhhk.....',
+  '.....khhssssshk.....',
+  '.....kheesseehk.....',
+  '.....khsssssshk.....',
+  '.....khsssssshk.....',
+  '.....khssmmsshk.....',
+  '......kssssssk......',
+  '........kssk........',
+  '....kddCCCCCCddk....',
+  '....kdcCaCCCCcdk....',
+  '....kdcCCaCCCcdk....',
+  '....kdcCCCaCCcdk....',
+  '....kdcCCCCaCcdk....',
+  '....kdcCCCCCCcdk....',
+  '....ksdCCCCCCdsk....',
+  '....ksbbbbbbbbsk....',
+  '....kddppppppddk....',
+  '.....kpppkkpppk.....',
+  '.....kpppkkpppk.....',
+  '.....kpppkkpppk.....',
+  '.....kpppkkpppk.....',
+  '.....kpppkkpppk.....',
+  '.....kpppkkpppk.....',
+  '.....kbbbkkbbbk.....',
+  '.....kkkkkkkkkk.....'
 ];
+
+// The auntie: a headscarf over the hair and a skirt instead of trousers, so she
+// is recognisable from across the street and not just by her colours.
+const PED_LADY = [
+  '.......kkkkkk.......',
+  '......kaaaaaak......',
+  '.....kaaaaaaaak.....',
+  '.....kaaaaaaaak.....',
+  '.....kaassssaak.....',
+  '.....kaeesseeak.....',
+  '.....khsssssshk.....',
+  '.....khsssssshk.....',
+  '.....khssmmsshk.....',
+  '......kssssssk......',
+  '........kssk........',
+  '....kddCCCCCCddk....',
+  '....kdcCCCCCCcdk....',
+  '....kdcCaCCCCcdk....',
+  '....kdcCCaCCCcdk....',
+  '....kdcCCCaCCcdk....',
+  '....kdcCCCCaCcdk....',
+  '....ksdCCCCCCdsk....',
+  '....ksddddddddsk....',
+  '....kdCCCCCCCCdk....',
+  '....kcCCCCCCCCck....',
+  '....kcCCCCCCCCck....',
+  '.....kcCCCCCCck.....',
+  '.....kcCCCCCCck.....',
+  '.....kccCCCCcck.....',
+  '.....kbbkkkkbbk.....',
+  '.....kBBkkkkBBk.....',
+  '.....kkkkkkkkkk.....'
+];
+
+// The old woman walks with a stick, which is the whole silhouette: it breaks
+// the shape of a person standing up and reads at any distance.
+const PED_OLD = [
+  '.......kkkkkk.......',
+  '......khhhhhhk......',
+  '.....khhhhhhhhk.....',
+  '.....kHhhhhhhHk.....',
+  '.....khsssssshk.....',
+  '.....kheesseehk.....',
+  '.....khsssssshk.....',
+  '.....khsssssshk.....',
+  '.....khssmmsshk.....',
+  '......kssssssk......',
+  '........kssk........',
+  '....kddCCCCCCddk....',
+  '...gkdcCCaCCCcdk....',
+  '...gkdcCCaCCCcdk....',
+  '...gkdcCCCCCCcdk....',
+  '...gkdcCCCCCCcdk....',
+  '...gksdCCCCCCdsk....',
+  '...gksbbbbbbbbsk....',
+  '...gkddppppppddk....',
+  '...g.kpppkkpppk.....',
+  '...g.kpppkkpppk.....',
+  '...g.kpppkkpppk.....',
+  '...g.kpppkkpppk.....',
+  '...g.kpppkkpppk.....',
+  '...g.kpppkkpppk.....',
+  '...g.kpppkkpppk.....',
+  '...g.kbbbkkbbbk.....',
+  '...g.kkkkkkkkkk.....'
+];
+
+// The street sweeper: a peaked cap and a hi-vis vest with a reflective band
+// round the chest. The one person on the street who is always at work.
+const PED_WORKER = [
+  '.......kkkkkk.......',
+  '......khhhhhhk......',
+  '.....khhhhhhhhk.....',
+  '.....kaaaaaaaak.....',
+  '.....kkkkkkkkkk.....',
+  '.....kheesseehk.....',
+  '.....khsssssshk.....',
+  '.....khsssssshk.....',
+  '.....khssmmsshk.....',
+  '......kssssssk......',
+  '........kssk........',
+  '....kddCCCCCCddk....',
+  '....kdcCCwwCCcdk....',
+  '....kdcCCwwCCcdk....',
+  '....kdcCCCCCCcdk....',
+  '....kdcCCwwCCcdk....',
+  '....kdcCCwwCCcdk....',
+  '....ksdCCCCCCdsk....',
+  '....ksbbbbbbbbsk....',
+  '....kddppppppddk....',
+  '.....kpppkkpppk.....',
+  '.....kpppkkpppk.....',
+  '.....kpppkkpppk.....',
+  '.....kpppkkpppk.....',
+  '.....kpppkkpppk.....',
+  '.....kpppkkpppk.....',
+  '.....kbbbkkbbbk.....',
+  '.....kkkkkkkkkk.....'
+];
+
 
 // One of the boys sat against the wall with his knees up, and another flat out
 // on the cardboard. Padded at the top like the sitting player, so both stand on
 // the same line as a walker.
 const GANG_SIT = [
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '....kkkkkkkk....',
-  '...kgggggggggk..',
-  '...kgssssssgsk..',
-  '...kSssbbssSk...',
-  '..kkcccccccckk..',
-  '..kcccccccccck..',
-  '..kccdccccdcck..',
-  '..kddddddddddk..',
-  '..kppppkkpppk...',
-  '..kBBkkkkkBBk...'
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  '.......kkkkkk.......',
+  '......khhhhhhk......',
+  '.....khhhhhhhhk.....',
+  '.....kheesseehk.....',
+  '.....khaaaaaahk.....',
+  '.....khaaaaaahk.....',
+  '.....kdCCCCCCdk.....',
+  '.....kcCCCCCCck.....',
+  '.....kccCCCCcck.....',
+  '.....kppkkkkppk.....',
+  '.....kppkkkkppk.....',
+  '.....kppppppppk.....',
+  '.....kbbbbbbbbk.....',
+  '.....kkkkkkkkkk.....',
+  EMPTY,
+  EMPTY
 ];
 
 const GANG_LIE = [
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
-  '...kkkkkkkkkk...',
-  '..kgggggggggggk.',
-  '..kpppppppppBBk.',
-  '..kkkkkkkkkkkk..'
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  EMPTY,
+  '..kkkkkkkkkkkkkk....',
+  '.khhhhhhhhhhhsssk...',
+  '.khaaaaaaaaaakbbk...',
+  '.kbbbbbbbbbbbbbbk...',
+  '..kkkkkkkkkkkkkkk...',
+  EMPTY,
+  EMPTY,
+  EMPTY
 ];
 
 // A hooded figure with a bandana across the face: the gang of the black street.
-const GANG = [  '................',
-  '.....kkkkkk.....',
-  '....kggggggk....',
-  '....kggggggk....',
-  '....kssssssk....',
-  '....kssksksk....',
-  '....kSssssSk....',
-  '....krrrrrrk....',
-  '.....ksssk......',
-  '...kkcccckk.....',
-  '..kccccccckk....',
-  '..kccccccck.....',
-  '..kscccccccck...',
-  '..kscccccccks...',
-  '..kccccccccck...',
-  '...kccccccck....',
-  '...kccccccck....',
-  '...kdddddddk....',
-  '....kpppppk.....',
-  '....kppppppk....',
-  '....kppppk......',
-  '....kppkppk.....',
-  '....kBBkBBk.....',
-  '....kkkkkkk.....'
+// The hood swallows the hair, so the eyes are the only bright thing left.
+const GANG = [
+  '.......kkkkkk.......',
+  '......khhhhhhk......',
+  '.....khhhhhhhhk.....',
+  '.....khhhhhhhhk.....',
+  '.....khhssssshk.....',
+  '.....kheesseehk.....',
+  '.....khaaaaaahk.....',
+  '.....khaaaaaahk.....',
+  '.....khsssssshk.....',
+  '......kssssssk......',
+  '........kssk........',
+  '....kddCCCCCCddk....',
+  '....kdcCaCCCCcdk....',
+  '....kdcCCaCCCcdk....',
+  '....kdcCCCaCCcdk....',
+  '....kdcCCCCaCcdk....',
+  '....kdcCCCCCCcdk....',
+  '....ksdCCCCCCdsk....',
+  '....ksbbbbbbbbsk....',
+  '....kddppppppddk....',
+  '.....kpppkkpppk.....',
+  '.....kpppkkpppk.....',
+  '.....kpppkkpppk.....',
+  '.....kpppkkpppk.....',
+  '.....kpppkkpppk.....',
+  '.....kpppkkpppk.....',
+  '.....kbbbkkbbbk.....',
+  '.....kkkkkkkkkk.....'
 ];
 
 const BIN = [
@@ -279,6 +426,7 @@ const BIN = [
   '...kwwkkkkkkwwk...',
   '....kkkkkkkkkk....'
 ];
+
 
 const CAN = [
   '..kkkk..',
@@ -557,30 +705,34 @@ const COAT = [
 // The patrol guard: peaked cap with a band, a bright badge on the shoulder,
 // and boots. The baton is a separate sprite so it can be held at an angle.
 const GUARD = [
-  '................',
-  '....kkkkkkkk....',
-  '...kHHHHHHHHk...',
-  '...khhhhhhhhk...',
-  '..kkkkkkkkkkkk..',
-  '....kssssssk....',
-  '....kssksksk....',
-  '....kSssssSk....',
-  '.....ksssk......',
-  '...kkccyycckk...',
-  '..kccccccccck...',
-  '..kccccccccck...',
-  '..kccdccccdck...',
-  '..kccdccccdck...',
-  '..ksccccccccks..',
-  '..kccccccccck...',
-  '..kccccccccck...',
-  '..kdddddddddk...',
-  '...kccccccck....',
-  '...kpppppppk....',
-  '...kppkkpppk....',
-  '...kppkkpppk....',
-  '...kBBkkBBBk....',
-  '...kkkkkkkkk....'
+  '.......kkkkkk.......',
+  '......khhhhhhk......',
+  '.....khhhhhhhhk.....',
+  '.....kHHHHHHHHk.....',
+  '.....kkaaaaaakk.....',
+  '.....khsssssshk.....',
+  '.....kheesseehk.....',
+  '.....khsssssshk.....',
+  '.....khssmmsshk.....',
+  '......kssssssk......',
+  '........kssk........',
+  '....kdCCCCCCCCdk....',
+  '....kdcCCyyCCcdk....',
+  '....kdcCCyyCCcdk....',
+  '....kdcCCCCCCcdk....',
+  '....kdcCCCCCCcdk....',
+  '....kdcCCCCCCcdk....',
+  '....ksdCCCCCCdsk....',
+  '....ksbbbbbbbbsk....',
+  '....kddppppppddk....',
+  '.....kpppkkpppk.....',
+  '.....kpppkkpppk.....',
+  '.....kpppkkpppk.....',
+  '.....kpppkkpppk.....',
+  '.....kpppkkpppk.....',
+  '.....kpppkkpppk.....',
+  '.....kbbbkkbbbk.....',
+  '.....kkkkkkkkkk.....'
 ];
 
 const BATON = [
@@ -721,20 +873,20 @@ export function buildSpriteArt(scene) {
   pixelTexture(scene, 'beggar-down', PLAYER_DOWN, PAL_PLAYER);
 
   pixelTexture(scene, 'ped-suit', PED, PAL_SUIT);
-  pixelTexture(scene, 'ped-lady', PED, PAL_LADY);
+  pixelTexture(scene, 'ped-lady', PED_LADY, PAL_LADY);
   pixelTexture(scene, 'ped-drunk', PED, PAL_DRUNK);
   pixelTexture(scene, 'ped-rich', PED, PAL_RICH);
   pixelTexture(scene, 'ped-student', PED, PAL_STUDENT);
   pixelTexture(scene, 'ped-kid', PED, PAL_KID);
-  pixelTexture(scene, 'ped-oldlady', PED, PAL_OLDLADY);
-  pixelTexture(scene, 'ped-worker', PED, PAL_WORKER);
+  pixelTexture(scene, 'ped-oldlady', PED_OLD, PAL_OLDLADY);
+  pixelTexture(scene, 'ped-worker', PED_WORKER, PAL_WORKER);
   pixelTexture(scene, 'ped-gang', GANG, PAL_GANG);
   pixelTexture(scene, 'gang-sit', GANG_SIT, PAL_GANG);
   pixelTexture(scene, 'gang-lie', GANG_LIE, PAL_GANG);
   pixelTexture(scene, 'ped-patrol', PED, PAL_PATROL);
   pixelTexture(scene, 'guard', GUARD, PAL_GUARD);
-  pixelTexture(scene, 'oldzhou', PED, PAL_OLD);
-  pixelTexture(scene, 'oldsun', PED, PAL_SUN);
+  pixelTexture(scene, 'oldzhou', PED_OLD, PAL_OLD);
+  pixelTexture(scene, 'oldsun', PED_WORKER, PAL_SUN);
   pixelTexture(scene, 'baton', BATON, PAL_BATON);
 
   pixelTexture(scene, 'item-scrap', SCRAP, PAL_CRAFT);

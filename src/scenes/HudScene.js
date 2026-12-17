@@ -3141,7 +3141,18 @@ export class HudScene extends Phaser.Scene {
     g.lineStyle(1.5, UI.amber, 0.4);
     g.strokeRoundedRect(px + 12, py + 14, 92, frameH, 10);
 
-    this.dialoguePortrait.setPosition(px + 58, py + 14 + frameH / 2).setScale(2.1);
+    // The portrait is one figure out of the street, fitted to whatever the frame
+    // turned out to be. Every character sprite is drawn on the same grid, so one
+    // measurement serves them all.
+    this.dialoguePortrait.setScale(1);
+    this.dialoguePortrait
+      .setPosition(px + 58, py + 14 + frameH / 2)
+      .setScale(
+        Math.min(
+          84 / this.dialoguePortrait.width,
+          (frameH - 12) / this.dialoguePortrait.height
+        )
+      );
 
     this.dialogueName.setPosition(px + 118, py + 26);
     this.dialogueBody.setPosition(px + 118, py + 44);
@@ -3543,7 +3554,7 @@ export class HudScene extends Phaser.Scene {
           ? `${king.gang || '街上那帮流浪汉'}的人把你推了上去。\n${
               king.leader || '他们'
             }把碗一放：以后这条街，你说了算。\n\n再没人问你昨天睡在哪儿。`
-          : '你把攒下的十万块拍在桌上。\n没有人再问你昨天睡在哪儿。\n\n这条街，从今天起姓你的姓。'
+          : '你把攒下的两千块拍在桌上。\n没有人再问你昨天睡在哪儿。\n\n这条街，从今天起姓你的姓。'
     );
 
     this.winStats.setText(
@@ -4600,6 +4611,9 @@ export class HudScene extends Phaser.Scene {
       this.homeOpen ||
       this.vendingOpen ||
       this.slotOpen ||
+      this.bagOpen ||
+      this.goalsOpen ||
+      this.testerOpen ||
       this.stealChoiceOpen ||
       this.mugOpen ||
       this.encounterOpen ||

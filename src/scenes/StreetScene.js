@@ -107,9 +107,13 @@ const BRAZIER_REGEN = 1.6;
 
 // Rain with nothing over his head soaks the beggar through: an umbrella or a
 // shop awning is the difference between a bad day and a lost one.
-const RAIN_DRAIN = 0.1;
+const RAIN_DRAIN = 0.06;
 
-const HUNGER_DRAIN = 0.1; // hunger points per second
+// Hunger is the day's clock in disguise. The drain is deliberately slow: a full
+// bar is most of a working day of digging and walking, so crossing the city or
+// stopping to read a panel never costs a day, while standing about all evening
+// still does.
+const HUNGER_DRAIN = 0.06; // hunger points per second
 const BEG_RADIUS = 100;
 const TRADE_RADIUS = 80;
 
@@ -135,7 +139,7 @@ const SNEAK_SPEED = 58;
 // is a long afternoon across the whole city, not a walk down one street — because
 // running out of it is a punishment for standing about all night, not for playing.
 const ENERGY_MAX = 100;
-const RUN_DRAIN = 0.11;
+const RUN_DRAIN = 0.055;
 const SIT_RECOVER = 5;
 const STEAL_FAIL_ENERGY = 5;
 const CAUGHT_ENERGY = 6;
@@ -2041,6 +2045,19 @@ export class StreetScene extends Phaser.Scene {
     }
   }
 
+  /// Every morning the bins are full again. Without this the street runs dry
+  /// after the first day and there is nothing left to make a living from: it is
+  /// a street, and the whole city throws things away overnight.
+  refillBins() {
+    if (!this.bins || !this.bins.getChildren) return;
+    if (this.binsDay === this.run.day) return;
+    this.binsDay = this.run.day;
+
+    for (const bin of this.bins.getChildren()) {
+      bin.setData('charges', Phaser.Math.Between(2, 3));
+    }
+  }
+
   buildLitter() {
     for (const strip of this.strips) {
       for (const spot of strip.district.litter) {
@@ -2223,11 +2240,13 @@ export class StreetScene extends Phaser.Scene {
     const spawnY =
       strip.y0 + (stop ? stop.y + 12 : intro ? 640 : this.spawnAt === 'top' ? 150 : 1180);
 
-    this.playerShadow = this.add.image(spawnX, spawnY + 18, 'shadow').setDepth(1);
+    this.playerShadow = this.add.image(spawnX, spawnY + 24, 'shadow').setDepth(1);
 
     this.player = this.physics.add.sprite(spawnX, spawnY, this.poseTex('idle'));
+    // The sprite is 40 by 56 now, so the body sits on his feet rather than in
+    // his chest: a 20-pixel-wide box across the boots, at the bottom of it.
     this.player.body.setSize(20, 14);
-    this.player.body.setOffset(6, 32);
+    this.player.body.setOffset(10, 40);
     this.player.setCollideWorldBounds(true);
     this.player.setDepth(this.player.y);
 
@@ -3286,7 +3305,7 @@ export class StreetScene extends Phaser.Scene {
     this.axes.x = 0;
     this.axes.y = 0;
     this.player.body.setVelocity(0, 0);
-    this.player.setPosition(spot.x, spot.y - 12);
+    this.player.setPosition(spot.x, spot.y - 16);
     this.player.setTexture(this.poseTex('sit'));
     this.player.setFlipX(false);
     this.player.setDepth(this.player.y);
@@ -4560,7 +4579,7 @@ export class StreetScene extends Phaser.Scene {
     this.axes.x = 0;
     this.axes.y = 0;
     if (this.player.body) this.player.body.setVelocity(0, 0);
-    this.player.setPosition(spot.x, spot.y - 12);
+    this.player.setPosition(spot.x, spot.y - 16);
     this.player.setTexture(this.poseTex('sit'));
     this.player.setDepth(spot.y + 8);
     haptic('ui');
@@ -4578,7 +4597,7 @@ export class StreetScene extends Phaser.Scene {
     this.player.setTexture(this.poseTex('idle'));
 
     // He gets up in front of the bench rather than inside it.
-    this.player.setPosition(spot.x, spot.y + 10);
+    this.player.setPosition(spot.x, spot.y + 6);
     this.player.setDepth(this.player.y);
   }
 
@@ -6054,7 +6073,7 @@ export class StreetScene extends Phaser.Scene {
     who.bubbleAt = this.time.now + 1600;
 
     const label = this.add
-      .text(sprite.x, sprite.y - 46, text, {
+      .text(sprite.x, sprite.y - 58, text, {
         fontFamily: FONT,
         fontSize: '14px',
         color: '#fff3d2',
@@ -6068,7 +6087,7 @@ export class StreetScene extends Phaser.Scene {
 
     this.tweens.add({
       targets: label,
-      y: sprite.y - 58,
+      y: sprite.y - 70,
       alpha: 0,
       duration: 1800,
       ease: 'Quad.easeOut',
@@ -6226,6 +6245,10 @@ export class StreetScene extends Phaser.Scene {
     }
 
     ped.sprite.setDepth(ped.sprite.y);
+
+    // People face the way they are going, which is most of what makes a crowd
+    // look like a crowd instead of a row of identical figures sliding about.
+    if (Math.abs(ped.vx) > 0.08) ped.sprite.setFlipX(ped.vx < 0);
   }
 
   /// One thing out of the pocket of a passer-by, or nothing at all.
@@ -6421,7 +6444,7 @@ export class StreetScene extends Phaser.Scene {
       if (ped.hostile || ped.alert <= 0.04) continue;
 
       const x = ped.sprite.x - 13;
-      const y = ped.sprite.y - 34;
+      const y = ped.sprite.y - 46;
 
       g.fillStyle(0x14110d, 0.8);
       g.fillRect(x - 1, y - 1, 28, 6);
@@ -6765,6 +6788,21 @@ export class StreetScene extends Phaser.Scene {
     const dt = Math.min(delta, 60) / 1000;
     const run = this.run;
 
+    // A panel is a pause: the clock, the drains and the walkers all stop while
+    // the beggar is reading his bag or haggling over a bowl of noodles. Without
+    // this a player who stops to look at the map pays for it in hunger, which is
+    // the one thing that should never happen while nothing is going on.
+    const hudPanels = this.scene.get('Hud');
+    const paused =
+      !!hudPanels &&
+      ((hudPanels.anyPanelOpen && hudPanels.anyPanelOpen()) ||
+        !!hudPanels.qte ||
+        !!hudPanels.overOpen ||
+        !!hudPanels.winOpen ||
+        !!hudPanels.dialogueOpen ||
+        !!hudPanels.helpOpen ||
+        !!hudPanels.optionsOpen);
+
     // The music is told where the beggar is and how much trouble they are in:
     // digging and a spotted officer tighten it, a chase takes it all the way up.
     let mood = 0.15;
@@ -6785,8 +6823,9 @@ export class StreetScene extends Phaser.Scene {
     this.checkKing();
     this.updateErrands();
     this.updateGangStories();
+    this.refillBins();
 
-    if (!run.over) {
+    if (!run.over && !paused) {
       run.hunger = Math.max(0, run.hunger - HUNGER_DRAIN * dt);
       run.elapsed += dt;
       if (run.hunger <= 0) this.fallDown();
@@ -6831,19 +6870,6 @@ export class StreetScene extends Phaser.Scene {
     }
 
     // The night is cold: standing in it drains what little warmth is left.
-    const hudPanels = this.scene.get('Hud');
-    const paused =
-      hudPanels &&
-      (hudPanels.shopOpen ||
-        hudPanels.tradeOpen ||
-        hudPanels.craftOpen ||
-        hudPanels.homeOpen ||
-        hudPanels.vendingOpen ||
-        hudPanels.slotOpen ||
-        hudPanels.mapOpen ||
-        hudPanels.qte ||
-        hudPanels.overOpen);
-
     const segment = segmentOf(run.step);
     const weatherId = this.cityFx && this.cityFx.weather ? this.cityFx.weather.id : 'clear';
     const wet = weatherId === 'rain';
@@ -6858,7 +6884,7 @@ export class StreetScene extends Phaser.Scene {
     if (covered) coldExtra *= snowing ? 0.5 : 0;
     if (umbrella) coldExtra = 0;
 
-    let coldDrain = (segment === 3 ? 0.15 : segment === 2 ? 0.04 : 0) + coldExtra;
+    let coldDrain = (segment === 3 ? 0.1 : segment === 2 ? 0.03 : 0) + coldExtra;
 
     // A fire takes the shiver out of the bones for a while.
     if (this.time.now < (this.warmUntil || 0)) coldDrain *= 0.4;
@@ -6924,7 +6950,7 @@ export class StreetScene extends Phaser.Scene {
     // Sitting down his feet are above the seat, so sorting by y alone would draw
     // the bench over him and he would look like he had slid underneath it.
     this.player.setDepth(this.benchSpot ? this.benchSpot.y + 8 : this.player.y);
-    this.playerShadow.setPosition(this.player.x, this.player.y + 22).setDepth(this.player.y - 0.5);
+    this.playerShadow.setPosition(this.player.x, this.player.y + 26).setDepth(this.player.y - 0.5);
 
     this.updatePeds(dt);
     this.updateCops(dt);
